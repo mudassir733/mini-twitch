@@ -35,11 +35,11 @@ export const STREAMS: Stream[] = [
     note: "Shows EXT-X-MEDIA groups, I-frame playlists and init segments (fMP4, not TS).",
   },
   {
-    id: "akamai-live",
-    label: "Akamai — live test channel",
-    url: "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8",
+    id: "unified-live",
+    label: "Unified Streaming — live test channel",
+    url: "https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8",
     kind: "live",
-    note: "Real live stream: no EXT-X-ENDLIST, so the media playlist is re-downloaded forever.",
+    note: "Real live stream: no EXT-X-ENDLIST, so the media playlist is re-downloaded every couple of seconds and EXT-X-MEDIA-SEQUENCE keeps climbing.",
   },
 ];
 

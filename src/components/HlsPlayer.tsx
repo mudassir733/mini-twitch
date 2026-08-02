@@ -156,9 +156,15 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
     hls.on(Events.MEDIA_ATTACHED, () => push("info", "MSE MediaSource attached"));
 
     hls.on(Events.MANIFEST_PARSED, (_e, data: ManifestParsedData) => {
+      // Pointing hls.js straight at a media playlist (our own ffmpeg output) is
+      // legal — there just is no master, and the single level carries no
+      // RESOLUTION, so don't claim one was parsed.
+      const hasMaster = data.levels.length > 1 || data.levels[0]?.height > 0;
       push(
         "master",
-        `master.m3u8 parsed → ${data.levels.length} renditions, ${data.audioTracks.length} audio / ${data.subtitleTracks.length} subtitle tracks`,
+        hasMaster
+          ? `master.m3u8 parsed → ${data.levels.length} renditions, ${data.audioTracks.length} audio / ${data.subtitleTracks.length} subtitle tracks`
+          : "no master playlist — loaded a media playlist directly (1 rendition)",
       );
       setLevels(
         data.levels.map((l, i) => ({
@@ -193,7 +199,9 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
       const l = hls.levels[data.level];
       push(
         "switch",
-        `ABR switched to level ${data.level} (${l?.height}p, ${kbps(l?.bitrate ?? 0)})`,
+        l?.height
+          ? `ABR switched to level ${data.level} (${l.height}p, ${kbps(l.bitrate)})`
+          : `playing the only rendition available`,
       );
     });
 
@@ -262,9 +270,12 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
     })),
   ];
 
+  // A media playlist loaded without a master has no RESOLUTION, so height is 0.
   const activeLabel =
     activeLevel >= 0 && levels[activeLevel]
-      ? `${levels[activeLevel].height}p`
+      ? levels[activeLevel].height
+        ? `${levels[activeLevel].height}p`
+        : "single"
       : "—";
 
   return (
