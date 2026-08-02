@@ -148,6 +148,15 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
     const hls = new Hls({
       // Deliberately small so you can watch the buffer fill in real time.
       maxBufferLength: 30,
+      // --- live latency knobs (Phase 3) ---
+      // How many segments back from the live edge to start playing. The default
+      // of 3 is the single biggest source of delay: at 6s segments that is 18s
+      // before anything else is counted. Lower is closer to live but leaves less
+      // cushion, so a slow segment becomes a visible stall.
+      liveSyncDurationCount: 2,
+      // If we drift behind, play slightly fast to catch back up instead of
+      // staying permanently late.
+      maxLiveSyncPlaybackRate: 1.5,
       // Set true to see the same event stream in the browser console.
       debug: false,
     });

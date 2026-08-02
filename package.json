@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "media": "node server/media-server.mjs",
+    "push": "./scripts/push-stream.sh"
   },
   "dependencies": {
     "@radix-ui/react-select": "^2.3.7",
@@ -24,6 +26,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
+    "node-media-server": "^4.2.8",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

@@ -13,7 +13,10 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     // MPEG-TS video segments share the .ts extension with TypeScript.
+    // media-root is worse: the live sliding window deletes segments while the
+    // tools are still reading them.
     "public/hls/**",
+    "media-root/**",
   ]),
 ]);
 

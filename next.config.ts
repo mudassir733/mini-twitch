@@ -1,6 +1,18 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async rewrites() {
+    return [
+      // Phase 3. node-media-server serves the live HLS on :8000, but it mounts
+      // express.static *before* cors(), so static files never get an
+      // Access-Control-Allow-Origin header and hls.js (which uses XHR) is
+      // blocked. Proxying through Next makes it same-origin, so no CORS needed.
+      {
+        source: "/live/:path*",
+        destination: "http://localhost:8000/live/:path*",
+      },
+    ];
+  },
   async headers() {
     return [
       {
