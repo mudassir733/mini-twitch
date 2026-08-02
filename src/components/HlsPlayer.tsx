@@ -98,6 +98,11 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
   );
   const [bandwidth, setBandwidth] = React.useState(0);
   const [buffered, setBuffered] = React.useState(0);
+  // How far behind the live edge we are, in seconds. null when not live.
+  const [liveDrift, setLiveDrift] = React.useState<number | null>(null);
+  // The polling loop below reads these, and a state value would be stale there.
+  const liveRef = React.useRef(false);
+  const targetDurationRef = React.useRef(6);
   const [log, setLog] = React.useState<LogEntry[]>([]);
   const [showLog, setShowLog] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -122,6 +127,8 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
     setActiveLevel(-1);
     setIsLive(false);
     setTargetDuration(null);
+    setLiveDrift(null);
+    liveRef.current = false;
     setError(null);
     setLog([]);
 
@@ -188,7 +195,9 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
     hls.on(Events.LEVEL_LOADED, (_e, data: LevelLoadedData) => {
       const d = data.details;
       setIsLive(d.live);
+      liveRef.current = d.live;
       setTargetDuration(d.targetduration);
+      targetDurationRef.current = d.targetduration;
       push(
         "playlist",
         `media playlist L${data.level} → ${d.fragments.length} segments, target ${d.targetduration}s${d.live ? " (LIVE, will reload)" : " (VOD, ENDLIST)"}`,
@@ -262,9 +271,33 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
         );
       }
       if (hlsRef.current) setBandwidth(hlsRef.current.bandwidthEstimate);
+
+      // liveSyncPosition is where hls.js *intends* to play a live stream. If the
+      // playhead has fallen behind it — because you paused, or a stall dragged
+      // you back — that gap is the drift.
+      const edge = hlsRef.current?.liveSyncPosition;
+      setLiveDrift(
+        liveRef.current && video && typeof edge === "number"
+          ? Math.max(0, edge - video.currentTime)
+          : null,
+      );
     }, 500);
     return () => window.clearInterval(id);
   }, []);
+
+  /**
+   * Jump to the live edge. Necessary because the segments covering where you
+   * paused get deleted from the server — that video only survives in the local
+   * buffer, and once it drains there is nothing left to play.
+   */
+  function goLive() {
+    const video = videoRef.current;
+    const edge = hlsRef.current?.liveSyncPosition;
+    if (!video || typeof edge !== "number") return;
+    video.currentTime = edge;
+    void video.play().catch(() => {});
+    push("info", `jumped to the live edge (was ${liveDrift?.toFixed(1)}s behind)`);
+  }
 
   function onLevelChange(value: string) {
     setLevelValue(value);
@@ -280,6 +313,13 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
   ];
 
   // A media playlist loaded without a master has no RESOLUTION, so height is 0.
+  // Some drift is normal — the player deliberately sits a few segments back.
+  // Only offer the jump once it is further behind than that by-design gap.
+  const behindLive =
+    isLive &&
+    liveDrift !== null &&
+    liveDrift > Math.max(4, targetDuration ?? 6);
+
   const activeLabel =
     activeLevel >= 0 && levels[activeLevel]
       ? levels[activeLevel].height
@@ -313,11 +353,24 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
               {engine === "hlsjs" ? "hls.js + MSE" : engine}
             </span>
           </span>
-          {isLive && (
-            <span className="rounded-md bg-red-600 px-2 py-1 text-xs font-semibold text-white">
-              LIVE
-            </span>
-          )}
+          {isLive &&
+            (behindLive ? (
+              <button
+                onClick={goLive}
+                className="flex items-center gap-1.5 rounded-md border border-neutral-600 bg-neutral-800 px-2 py-1 text-xs font-semibold text-neutral-300 hover:border-red-500 hover:text-white"
+              >
+                <span className="size-2 rounded-full bg-neutral-500" />
+                GO LIVE
+                <span className="font-mono font-normal text-neutral-500">
+                  −{liveDrift?.toFixed(0)}s
+                </span>
+              </button>
+            ) : (
+              <span className="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-semibold text-white">
+                <span className="size-2 rounded-full bg-white" />
+                LIVE
+              </span>
+            ))}
           {engine === "hlsjs" ? (
             <Select
               ariaLabel="Quality level"
