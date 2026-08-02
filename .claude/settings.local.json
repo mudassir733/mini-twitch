@@ -7,7 +7,10 @@
       "Bash(curl -s -m 15 \"https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8\")",
       "Bash(curl -s -I -m 15 -H \"Origin: http://localhost:3000\" \"https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8\")",
       "Bash(npx tsc *)",
-      "Bash(npm run *)"
+      "Bash(npm run *)",
+      "Bash(git checkout *)",
+      "Bash(git add *)",
+      "Bash(git commit -q -m ' *)"
     ]
   }
 }
