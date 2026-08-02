@@ -13,6 +13,14 @@
 # testing
 /coverage
 
+# local editor/agent settings
+.claude/settings.local.json
+
+# Phase 2: source video and generated HLS output.
+# Regenerate with ./scripts/make-hls.sh instead of committing binaries.
+/media
+/public/hls
+
 # next.js
 /.next/
 /out/
