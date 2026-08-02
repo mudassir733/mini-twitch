@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // MPEG-TS video segments share the .ts extension with TypeScript.
+    "public/hls/**",
   ]),
 ]);
 

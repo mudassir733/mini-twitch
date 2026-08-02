@@ -200,6 +200,18 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
     hls.on(Events.ERROR, (_e, data: ErrorData) => {
       push("error", `${data.type} / ${data.details}${data.fatal ? " (FATAL)" : ""}`);
       if (!data.fatal) return;
+      // A missing local playlist means the ffmpeg step hasn't been run — retrying
+      // forever would just spam 404s, so stop and say what to do instead.
+      if (
+        src.startsWith("/") &&
+        data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR
+      ) {
+        setError(
+          `${src} not found. Generate it first: ./scripts/make-hls.sh`,
+        );
+        hls.destroy();
+        return;
+      }
       switch (data.type) {
         case Hls.ErrorTypes.NETWORK_ERROR:
           hls.startLoad(); // retry from the current position

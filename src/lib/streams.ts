@@ -14,6 +14,13 @@ export type Stream = {
  */
 export const STREAMS: Stream[] = [
   {
+    id: "local",
+    label: "My own file — encoded with ffmpeg (public/hls)",
+    url: "/hls/playlist.m3u8",
+    kind: "vod",
+    note: "Phase 2. Run ./scripts/make-hls.sh first — it writes playlist.m3u8 plus segment_*.ts into public/hls/, which Next serves as static files.",
+  },
+  {
     id: "mux-bbb",
     label: "Mux — Big Buck Bunny (5 renditions)",
     url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
@@ -37,3 +44,6 @@ export const STREAMS: Stream[] = [
 ];
 
 export const DEFAULT_STREAM = STREAMS[0];
+
+/** Only the locally generated stream is same-origin; the rest need CORS. */
+export const isLocal = (s: Stream) => s.url.startsWith("/");
