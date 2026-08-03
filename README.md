@@ -24,6 +24,7 @@ recreate them rather than committing binaries.
 | 1 | `feature/phase-1-hls-player` | Play a ready-made HLS stream and see what the browser downloads |
 | 2 | `feature/phase-2-ffmpeg-hls` | Encode your own video into HLS chunks with ffmpeg and serve them locally |
 | 3 | `feature/phase-3-live-rtmp` | Run a real live stream on your own machine: RTMP in, HLS out |
+| 4 | `feature/phase-4-websocket-chat` | A WebSocket chat beside the video, on its own Node server |
 
 ## Background: what HLS actually is
 
@@ -163,3 +164,86 @@ So the fixes, in order of impact:
 The tradeoff: shorter segments mean more requests and less cushion, so a single
 slow download becomes a visible stall. Sub-second latency needs LL-HLS, which is
 a different mechanism (partial segments and blocking playlist reloads).
+
+## Phase 4 notes: WebSocket chat
+
+```bash
+npm run chat   # chat server on :3001
+npm run dev    # Next.js on :3000
+```
+
+Open `/watch` in two tabs and talk to yourself.
+
+### Why a separate server
+
+HTTP is one request, one response, done. A WebSocket is a connection that stays
+open for as long as the tab is open, and either side can send at any time.
+
+A Next.js route handler cannot hold that open. It runs, returns a response, and
+is finished — there is no long-lived object to keep clients in. So the chat is a
+plain Node process (`server/ws-server.mjs`) that owns the connections.
+
+**On Vercel it is worse than "doesn't work well" — it cannot work.** Route
+handlers there are serverless functions: they are frozen the moment they respond
+and killed after a short timeout, and each request may hit a different instance,
+so there is no shared memory to keep a client list in. Deploying this app to
+Vercel is fine; the chat server has to live somewhere that runs a normal
+always-on process (Railway, Fly, Render, a VPS) and the client points at that
+host through `NEXT_PUBLIC_WS_URL`. Managed options like Pusher or Ably exist for
+the same reason.
+
+### The handshake
+
+A WebSocket starts life as an ordinary HTTP GET asking to change protocol:
+
+```
+GET / HTTP/1.1
+Host: localhost:3001
+Connection: Upgrade
+Upgrade: websocket
+Sec-WebSocket-Version: 13
+Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+```
+
+The server answers `101`, and from that point the same TCP socket carries frames
+instead of HTTP:
+
+```
+HTTP/1.1 101 Switching Protocols
+Upgrade: websocket
+Connection: Upgrade
+Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+```
+
+`Sec-WebSocket-Accept` is the client's key plus a fixed magic string, SHA-1'd and
+base64'd. It only proves the server understood the handshake — it is not
+security.
+
+**101 is the status to look for.** No 200, and the request never "finishes" —
+it stays open in the Network panel for the life of the connection.
+
+### DevTools → Network → WS → Frames
+
+Click the `localhost` entry under the **WS** filter, then the **Frames** tab.
+
+- **Green arrows (↑)** are frames you sent, **white (↓)** are frames you received
+- Send one message and you see **one green frame out, one white frame back** —
+  the echo is the broadcast returning to you
+- With two tabs open, both receive the same frame
+- Small frames with no text appear every 30s — those are the heartbeat
+  ping/pong keeping half-dead connections from lingering
+- The `Length` column is bytes on the wire. Compare it to an HLS segment: chat
+  frames are tens of bytes, video segments are megabytes
+
+The frames list is empty until a message is sent — it only records frames from
+the moment the panel is open.
+
+### Reconnecting
+
+The client reconnects with backoff — 1s, 2s, 4s, capped at 10s — so a server
+that is down does not get hammered. `onerror` is always followed by `onclose`,
+so only `onclose` schedules the retry.
+
+Verified by killing the server mid-session: both tabs flipped to
+`reconnecting…`, the input disabled itself, and both reconnected automatically
+once the server came back.
