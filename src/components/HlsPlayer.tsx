@@ -233,7 +233,9 @@ export function HlsPlayer({ src, title }: { src: string; title: string }) {
         data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR
       ) {
         setError(
-          `${src} not found. Generate it first: ./scripts/make-hls.sh`,
+          src.startsWith("/live/")
+            ? `${src} not found. Nothing is broadcasting — start it with: npm run media, then npm run push`
+            : `${src} not found. Generate it first: ./scripts/make-hls.sh`,
         );
         hls.destroy();
         return;
