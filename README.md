@@ -23,6 +23,7 @@ recreate them rather than committing binaries.
 | --- | --- | --- |
 | 1 | `feature/phase-1-hls-player` | Play a ready-made HLS stream and see what the browser downloads |
 | 2 | `feature/phase-2-ffmpeg-hls` | Encode your own video into HLS chunks with ffmpeg and serve them locally |
+| 3 | `feature/phase-3-live-rtmp` | Run a real live stream on your own machine: RTMP in, HLS out |
 
 ## Background: what HLS actually is
 
@@ -64,3 +65,101 @@ Two gotchas found the hard way:
 Segment length is only a *request*: ffmpeg can cut a segment when it reaches a
 keyframe, so the encode forces a keyframe every 2s (`-g 48` at 24fps). Without
 that, asking for 6s segments gives you whatever the encoder felt like.
+
+## Phase 3 notes: live streaming on your own machine
+
+```
+OBS / ffmpeg ──RTMP:1935──▶ node-media-server
+                                  │
+                           ffmpeg pulls the RTMP stream
+                                  │
+                           writes .m3u8 + .ts into media-root/
+                                  │
+                           NMS static server :8000
+                                  │
+                           Next proxies /live/* ──▶ hls.js player :3000
+```
+
+Two terminals:
+
+```bash
+npm run media    # RTMP server on :1935, files served on :8000
+npm run push     # fake broadcaster: loops media/video.mp4 with a burned-in clock
+```
+
+Segments land in `media-root/live/<key>/` — `ls` it while streaming and watch
+files appear and get deleted.
+
+**Why ffmpeg is in the chain.** node-media-server v4 has no HLS output; v2's
+`trans` config was removed. v2 only ever spawned ffmpeg for you, so
+`server/media-server.mjs` does it explicitly on the `postPublish` event.
+
+**Why Next proxies :8000.** NMS mounts `express.static` *before* `cors()`, so
+static files never get an `Access-Control-Allow-Origin` header. Rather than
+patch it, `next.config.ts` rewrites `/live/*` to `:8000` — same-origin, no CORS.
+
+### OBS settings
+
+Settings → Stream:
+
+| Field | Value |
+| --- | --- |
+| Service | Custom... |
+| Server | `rtmp://localhost:1935/live` |
+| Stream Key | `mystream` |
+
+Settings → Output → Streaming: set **Keyframe Interval to 1 or 2 seconds**
+(not "auto"). A segment must start on a keyframe, so the keyframe interval is a
+hard floor on segment length.
+
+### Live playlist vs recorded playlist
+
+| | VOD (Phase 2) | Live (Phase 3) |
+| --- | --- | --- |
+| `#EXT-X-ENDLIST` | present | **absent** |
+| `#EXT-X-MEDIA-SEQUENCE` | stays `0` | climbs forever |
+| Segments listed | all 9 | only the last few |
+| Playlist re-fetched | once | every ~target duration |
+| Old `.ts` files | kept | deleted from disk |
+
+`ENDLIST` is the whole difference. Its absence is what tells the player "keep
+asking for this file, there will be more." Everything else follows from that.
+
+The playlist is a **sliding window**: `-hls_list_size 4` keeps 4 segments,
+`-hls_flags delete_segments` removes the rest from disk.
+`#EXT-X-MEDIA-SEQUENCE` is the number of the first segment still listed, so the
+player can tell "3 new segments appeared" from "I jumped to a different point."
+
+### Why live is 10-30s behind, and what fixes it
+
+Measured on this setup — same pipeline, two configs:
+
+| | Default | Tuned |
+| --- | --- | --- |
+| Segment length | 6s | 1s |
+| Playlist window | 6 | 4 |
+| Player start offset | 3 segments | 2 segments |
+| **Measured delay** | **37s** | **6s** |
+
+The delay is a stack, and every layer is segment-length times something:
+
+1. **The segment must finish before it can be published.** A 6s segment means up
+   to 6s of waiting before that video is even offered.
+2. **The player starts N segments behind the live edge** (hls.js
+   `liveSyncDurationCount`, default 3). At 6s segments that alone is 18s.
+3. **The playlist is only re-fetched every ~target duration**, so news of a new
+   segment can be another few seconds late.
+4. Encoding and network add a little more.
+
+So the fixes, in order of impact:
+
+- **Shorter segments** (`HLS_TIME=1`) — shrinks every layer above at once.
+- **Lower `liveSyncDurationCount`** (2 here) — start closer to the edge.
+- **Shorter keyframe interval on the broadcaster** (`GOP_SECONDS=1`, or OBS
+  keyframe interval 1) — without this, short segments are impossible.
+- `maxLiveSyncPlaybackRate: 1.5` lets the player speed up slightly to catch up
+  after a stall instead of staying permanently late.
+
+The tradeoff: shorter segments mean more requests and less cushion, so a single
+slow download becomes a visible stall. Sub-second latency needs LL-HLS, which is
+a different mechanism (partial segments and blocking playlist reloads).

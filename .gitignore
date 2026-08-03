@@ -21,6 +21,9 @@
 /media
 /public/hls
 
+# Phase 3: live segments written by the media server
+/media-root
+
 # next.js
 /.next/
 /out/

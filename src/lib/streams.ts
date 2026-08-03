@@ -14,6 +14,13 @@ export type Stream = {
  */
 export const STREAMS: Stream[] = [
   {
+    id: "local-live",
+    label: "My own LIVE stream — RTMP → ffmpeg → HLS",
+    url: "/live/mystream/index.m3u8",
+    kind: "live",
+    note: "Phase 3. Start it with `npm run media` then `npm run push` (or point OBS at rtmp://localhost:1935/live with key `mystream`). Proxied from :8000 through Next so no CORS is needed.",
+  },
+  {
     id: "local",
     label: "My own file — encoded with ffmpeg (public/hls)",
     url: "/hls/playlist.m3u8",
